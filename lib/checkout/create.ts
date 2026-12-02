@@ -6,8 +6,11 @@ import { mediaUrl } from "@/lib/media";
 import { quoteShipping } from "@/lib/commerce/shipping";
 import { buildSessionParams, CheckoutError, mergeLines, newOrderNumber, STALE_PENDING_MINUTES, taxSettings, type CheckoutInput, type PricedLine } from "./core";
 import type { Database } from "./db";
-import { releaseOrder } from "./fulfill";
-import { needsApproval } from "@/lib/approval/core";
+import { markPaidByGiftCard, releaseOrder } from "./fulfill";
+import { needsApproval, mailOwnerNewOrder } from "@/lib/approval/core";
+import { markAwaitingGiftCard, orderSummary } from "@/lib/approval/service";
+import { holdGiftCard } from "@/lib/gift-card/db";
+import { getMailer, ownerEmail, sendSafe } from "@/lib/mail";
 import { cartSeller, sellerCanSell, transferGroupFor } from "@/lib/marketplace/core";
 
 type Env = Record<string, string | undefined>;
@@ -98,15 +101,54 @@ export async function reserveOrder(database: Database, input: CheckoutInput, env
   });
 }
 
+const GIFT_INVALID = "That gift card code isn't valid.";
+const GIFT_EMPTY = "That gift card has no balance left.";
+const GIFT_SELLER = "Gift cards work on SpockShop Closet Picks and merch. Seller listings check out on their own, without a gift card.";
+
 /** Full checkout: reserve, create the Stripe session, record the payment row. Releases the hold if Stripe fails. */
 export async function createCheckout(deps: { db: Database; stripe: Stripe; origin: string; env?: Env }, input: CheckoutInput) {
   await releaseStalePending(deps.db).catch((e) => console.error("stale release failed", e));
   const reserved = await reserveOrder(deps.db, input, deps.env);
   const { order } = reserved;
+  const tax = taxSettings(deps.env);
+  let giftCard: { couponId: string; holdRef: string; cents: number } | undefined;
+  try {
+    const code = input.giftCardCode?.trim();
+    if (code) {
+      if (reserved.sellerId) throw new CheckoutError(GIFT_SELLER, 400);
+      const holdRef = `closet:${order.id}`;
+      const held = await holdGiftCard(deps.db, { rawCode: code, orderCents: order.totalCents, reference: holdRef, taxEnabled: tax.enabled });
+      if (!held.ok) throw new CheckoutError(held.error === "not_found" ? GIFT_INVALID : GIFT_EMPTY, 400);
+      await deps.db.update(orders).set({ giftCardCents: held.appliedCents, giftCardHoldRef: holdRef, updatedAt: new Date() }).where(eq(orders.id, order.id));
+      if (held.coversAll) {
+        if (order.requiresApproval) {
+          const waiting = await markAwaitingGiftCard(deps.db, order.id);
+          if (waiting !== "updated" && waiting !== "duplicate") throw new CheckoutError("We couldn't apply that gift card. Nothing was charged.", 409);
+          const summary = await orderSummary(deps.db, order.id);
+          const owner = ownerEmail(deps.env);
+          if (summary && owner && waiting === "updated") await sendSafe(getMailer(deps.env), mailOwnerNewOrder(owner, summary, deps.origin));
+        } else {
+          const paid = await markPaidByGiftCard(deps.db, order.id);
+          if (paid !== "updated" && paid !== "duplicate") throw new CheckoutError("We couldn't apply that gift card. Nothing was charged.", 409);
+        }
+        return { url: `${deps.origin}/checkout/success?order=${encodeURIComponent(order.orderNumber)}`, orderNumber: order.orderNumber, sessionId: `giftcard:${order.id}` };
+      }
+      const coupon = await deps.stripe.coupons.create(
+        { amount_off: held.appliedCents, currency: "usd", duration: "once", max_redemptions: 1, name: "SpockShop gift card", metadata: { hold_ref: holdRef } },
+        { idempotencyKey: `gift-coupon-${holdRef}` },
+      );
+      giftCard = { couponId: coupon.id, holdRef, cents: held.appliedCents };
+    }
+  } catch (error) {
+    await releaseOrder(deps.db, order.id, "failed");
+    if (error instanceof CheckoutError) throw error;
+    console.error("gift card hold failed", { order: order.orderNumber, type: (error as { type?: string }).type });
+    throw new CheckoutError("We couldn't apply that gift card. Nothing was charged; please try again.", 502);
+  }
   let session: Stripe.Checkout.Session;
   try {
     session = await deps.stripe.checkout.sessions.create(
-      buildSessionParams({ orderId: order.id, orderNumber: order.orderNumber, lines: reserved.lines, method: input.method, shipping: reserved.shipping, origin: deps.origin, tax: taxSettings(deps.env), requiresApproval: order.requiresApproval, transferGroup: reserved.sellerId ? transferGroupFor(order.id) : undefined }),
+      buildSessionParams({ orderId: order.id, orderNumber: order.orderNumber, lines: reserved.lines, method: input.method, shipping: reserved.shipping, origin: deps.origin, tax, requiresApproval: order.requiresApproval, transferGroup: reserved.sellerId ? transferGroupFor(order.id) : undefined, giftCard }),
       { idempotencyKey: `checkout-${order.id}` },
     );
   } catch (error) {
@@ -122,6 +164,9 @@ export async function createCheckout(deps: { db: Database; stripe: Stripe; origi
     amountCents: order.totalCents,
     currency: "USD",
   });
-  if (!session.url) throw new CheckoutError("Payment provider returned no checkout page.", 502);
+  if (!session.url) {
+    await releaseOrder(deps.db, order.id, "failed");
+    throw new CheckoutError("Payment provider returned no checkout page.", 502);
+  }
   return { url: session.url, orderNumber: order.orderNumber, sessionId: session.id };
 }

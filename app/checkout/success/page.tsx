@@ -22,8 +22,19 @@ async function findOrder(sessionId: string) {
   }
 }
 
-export default async function SuccessPage({ searchParams }: { searchParams: Promise<{ session_id?: string }> }) {
-  const order = await findOrder((await searchParams).session_id ?? "");
+async function findByNumber(orderNumber: string) {
+  if (!/^SPK-\d{8}-[0-9A-F]{6}$/.test(orderNumber)) return null;
+  try {
+    const [row] = await db.select({ number: orders.orderNumber, status: orders.status }).from(orders).where(eq(orders.orderNumber, orderNumber));
+    return row ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export default async function SuccessPage({ searchParams }: { searchParams: Promise<{ session_id?: string; order?: string }> }) {
+  const params = await searchParams;
+  const order = (await findOrder(params.session_id ?? "")) ?? (await findByNumber(params.order ?? ""));
   if (!order) {
     return (
       <div className="mx-auto max-w-xl py-6">
@@ -32,15 +43,16 @@ export default async function SuccessPage({ searchParams }: { searchParams: Prom
     );
   }
   const paid = order.status === "paid" || order.status === "paid_review";
+  const awaiting = order.status === "awaiting_approval";
   return (
     <div className="mx-auto max-w-xl py-6 text-center">
       <ClearCart />
       <p className="text-5xl" aria-hidden>🖖</p>
-      <h1 className="t-h1 mt-4">{paid ? "Thank you! Order confirmed." : "Thanks! We're confirming your payment."}</h1>
-      <p className="muted mt-3">Order <strong className="text-[var(--text)]">{order.number}</strong>. Stripe emails your receipt.</p>
+      <h1 className="t-h1 mt-4">{paid ? "Thank you! Order confirmed." : awaiting ? "Thanks! This one needs a quick confirmation." : "Thanks! We're confirming your payment."}</h1>
+      <p className="muted mt-3">Order <strong className="text-[var(--text)]">{order.number}</strong>. {awaiting ? "A gift card can cover the order while we confirm the item is still available." : "Stripe emails your receipt when a card was charged."}</p>
       <p className="muted mt-2">
         We&apos;ll email tracking when it ships.
-        {!paid ? " This page updates once Stripe confirms; refresh in a minute." : ""}
+        {!paid && !awaiting ? " This page updates once Stripe confirms; refresh in a minute." : ""}
       </p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">
         <Link href="/shop" className="btn btn-primary">Keep shopping</Link>

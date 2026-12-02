@@ -15,6 +15,7 @@ export const checkoutInputSchema = z.object({
     .min(1, "Your cart is empty.")
     .max(MAX_LINES),
   method: z.literal("ship").default("ship"),
+  giftCardCode: z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), z.string().trim().max(80).optional()),
 });
 export type CheckoutInput = z.infer<typeof checkoutInputSchema>;
 
@@ -95,6 +96,8 @@ export function buildSessionParams(input: {
   requiresApproval?: boolean;
   /** Seller orders: groups the charge with the later payout Transfer (separate charges and transfers). */
   transferGroup?: string;
+  /** One-time amount_off coupon already created for a gift card hold. Does not change line prices. */
+  giftCard?: { couponId: string; holdRef: string; cents: number };
 }): Stripe.Checkout.SessionCreateParams {
   const now = input.now ?? new Date();
   const tax = input.tax?.enabled ? input.tax : null;
@@ -102,7 +105,14 @@ export function buildSessionParams(input: {
   return {
     mode: "payment",
     client_reference_id: input.orderId,
-    metadata: { order_id: input.orderId, order_number: input.orderNumber, fulfillment: input.method, ...(input.requiresApproval ? { requires_approval: "true" } : {}) },
+    metadata: {
+      order_id: input.orderId,
+      order_number: input.orderNumber,
+      fulfillment: input.method,
+      ...(input.requiresApproval ? { requires_approval: "true" } : {}),
+      ...(input.giftCard ? { gift_card_hold_ref: input.giftCard.holdRef, gift_card_cents: String(input.giftCard.cents) } : {}),
+    },
+    ...(input.giftCard ? { discounts: [{ coupon: input.giftCard.couponId }] } : {}),
     payment_intent_data: {
       metadata: { order_id: input.orderId, order_number: input.orderNumber },
       ...(input.transferGroup ? { transfer_group: input.transferGroup } : {}),

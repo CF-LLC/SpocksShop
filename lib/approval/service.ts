@@ -1,6 +1,8 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import { inventory, orderItems, orders, payments, products, refunds } from "@/lib/db/schema";
+import { captureGiftCardHoldTx, releaseGiftCardHoldTx } from "@/lib/gift-card/db";
+import { chargedAmountMatches } from "@/lib/gift-card/quote";
 import type { Database, Tx } from "@/lib/checkout/db";
 import { HOLDING, saveAddress, upsertCustomer } from "@/lib/checkout/fulfill";
 import { ownerEmail, sendSafe, type Mailer } from "@/lib/mail";
@@ -92,7 +94,7 @@ export async function markAwaitingApproval(database: Database, orderId: string, 
     await hideHeld(tx, items.map((i) => i.productId).filter((v): v is string => Boolean(v)));
     const customerId = await upsertCustomer(tx, session);
     const shippingAddressId = order.fulfillmentMethod === "ship" ? await saveAddress(tx, customerId, session) : null;
-    if (session.amount_total != null && session.amount_total !== order.totalCents + (session.total_details?.amount_tax ?? 0)) {
+    if (session.amount_total != null && !chargedAmountMatches(order, session)) {
       console.warn("approval order amount mismatch", { order: order.orderNumber });
     }
     await tx
@@ -110,6 +112,41 @@ export async function markAwaitingApproval(database: Database, orderId: string, 
       })
       .where(eq(orders.id, order.id));
     await tx.update(payments).set({ paymentStatus: paymentRowStatus(state), amountCents: session.amount_total ?? order.totalCents, updatedAt: now }).where(and(eq(payments.orderId, order.id), eq(payments.providerPaymentId, session.id)));
+    return "updated";
+  });
+}
+
+/**
+ * Gift card paid the whole Closet order (no card charge) and the item still needs Cooper's OK.
+ * The gift card hold stays pending until Accept (capture) or Decline (release).
+ */
+export async function markAwaitingGiftCard(database: Database, orderId: string, now = new Date()): Promise<ApprovalResult> {
+  return database.transaction(async (tx) => {
+    const order = await lockOrder(tx, orderId);
+    if (!order) return "not_found";
+    if (order.status === AWAITING) return "duplicate";
+    if (!(HOLDING as readonly string[]).includes(order.status)) return "duplicate";
+    if (!order.giftCardHoldRef || order.giftCardCents < order.totalCents) return "not_awaiting";
+    const items = await tx.select({ productId: orderItems.productId }).from(orderItems).where(eq(orderItems.orderId, order.id));
+    await hideHeld(tx, items.map((i) => i.productId).filter((v): v is string => Boolean(v)));
+    await tx
+      .update(orders)
+      .set({
+        status: AWAITING,
+        requiresApproval: true,
+        authorizedAt: now,
+        holdExpiresAt: new Date(now.getTime() + HOLD_MS),
+        updatedAt: now,
+      })
+      .where(eq(orders.id, order.id));
+    await tx.insert(payments).values({
+      orderId: order.id,
+      paymentProvider: "gift_card",
+      paymentStatus: "authorized",
+      providerPaymentId: `giftcard:${order.id}`,
+      amountCents: order.giftCardCents,
+      currency: "USD",
+    });
     return "updated";
   });
 }
@@ -146,6 +183,7 @@ export async function onApprovalAsyncPayment(deps: ApprovalDeps, orderId: string
     if (!order) return "not_found";
     if (order.status !== AWAITING && order.status !== DECLINING) return "duplicate";
     await releaseHeld(tx, orderId);
+    if (order.giftCardHoldRef) await releaseGiftCardHoldTx(tx, order.giftCardHoldRef);
     await tx.update(orders).set({ status: "declined", decidedAt: now, decisionReason: "payment_failed", updatedAt: now }).where(eq(orders.id, orderId));
     await tx.update(payments).set({ paymentStatus: "failed", updatedAt: now }).where(and(eq(payments.orderId, orderId), inArray(payments.paymentStatus, ["processing", "authorized", "pending"])));
     return "updated";
@@ -247,16 +285,25 @@ async function settledResult(database: Database, orderId: string, done: readonly
 
 /** Accept: capture the authorization, sell the item, email the buyer. Idempotent. */
 export async function acceptOrder(deps: ApprovalDeps, orderId: string): Promise<ApprovalResult> {
-  if (!deps.stripe) return "stripe_unavailable";
+  const [preview] = await deps.db
+    .select({ paymentIntentId: orders.paymentIntentId, giftCardCents: orders.giftCardCents, totalCents: orders.totalCents, holdRef: orders.giftCardHoldRef })
+    .from(orders)
+    .where(eq(orders.id, orderId));
+  const giftCovered = Boolean(preview?.holdRef) && !preview?.paymentIntentId && (preview?.giftCardCents ?? 0) > 0 && (preview?.giftCardCents ?? 0) >= (preview?.totalCents ?? 0);
+  if (!deps.stripe && !giftCovered) return "stripe_unavailable";
   const claimed = await claim(deps.db, orderId, CAPTURING);
   if (!claimed) return settledResult(deps.db, orderId, ["paid", "paid_review"]);
-  const action = claimed.paymentIntentId ? acceptAction(await intentState(deps.stripe, claimed.paymentIntentId)) : "error";
+  const action = claimed.paymentIntentId ? acceptAction(await intentState(deps.stripe, claimed.paymentIntentId)) : giftCovered ? "none" : "error";
   if (action === "wait") {
     await unclaim(deps.db, orderId, CAPTURING);
     return "payment_processing";
   }
-  // "none": already captured at checkout (crypto, settled ACH), so there's nothing to capture.
-  if (action === "error" || (action === "capture" && !(await captureIntent(deps.stripe, claimed.paymentIntentId!, orderId)))) {
+  // "none": already captured at checkout (crypto, settled ACH, or a gift card that covered the order).
+  if (action === "capture" && !deps.stripe) {
+    await unclaim(deps.db, orderId, CAPTURING);
+    return "stripe_unavailable";
+  }
+  if (action === "error" || (action === "capture" && !(await captureIntent(deps.stripe!, claimed.paymentIntentId!, orderId)))) {
     await unclaim(deps.db, orderId, CAPTURING);
     return "stripe_error";
   }
@@ -282,7 +329,12 @@ export async function acceptOrder(deps: ApprovalDeps, orderId: string): Promise<
       await tx.update(products).set({ status: "sold", updatedAt: now }).where(and(inArray(products.id, ids), sql`exists (select 1 from inventory i where i.product_id = ${products.id} and i.quantity_on_hand = 0)`));
       await tx.update(products).set({ status: "listed", updatedAt: now }).where(and(inArray(products.id, ids), eq(products.status, PENDING_APPROVAL)));
     }
-    await tx.update(orders).set({ status: "paid", decidedAt: now, updatedAt: now }).where(eq(orders.id, orderId));
+    let status: "paid" | "paid_review" = "paid";
+    if (order.giftCardHoldRef) {
+      const cap = await captureGiftCardHoldTx(tx, order.giftCardHoldRef);
+      if (cap === "void" || cap === "missing") status = "paid_review";
+    }
+    await tx.update(orders).set({ status, decidedAt: now, updatedAt: now }).where(eq(orders.id, orderId));
     await tx.update(payments).set({ paymentStatus: "succeeded", updatedAt: now }).where(and(eq(payments.orderId, orderId), inArray(payments.paymentStatus, ["authorized", "processing"])));
     return "updated";
   });
@@ -295,19 +347,25 @@ export async function acceptOrder(deps: ApprovalDeps, orderId: string): Promise<
 
 /** Decline (Cooper) or expire (sweep): void the authorization, relist the item, email the buyer. Idempotent. */
 export async function declineOrder(deps: ApprovalDeps, orderId: string, opts: { kind?: "declined" | "hold_expired"; reason?: string } = {}): Promise<ApprovalResult> {
-  if (!deps.stripe) return "stripe_unavailable";
+  const [preview] = await deps.db.select({ paymentIntentId: orders.paymentIntentId }).from(orders).where(eq(orders.id, orderId));
+  if (!deps.stripe && preview?.paymentIntentId) return "stripe_unavailable";
   const kind = opts.kind ?? "declined";
   const claimed = await claim(deps.db, orderId, DECLINING);
   if (!claimed) return settledResult(deps.db, orderId, ["declined", "hold_expired"]);
   let refund: { id: string; amount: number; status: string } | null = null;
   if (claimed.paymentIntentId) {
-    const action = declineAction(await intentState(deps.stripe, claimed.paymentIntentId));
+    if (!deps.stripe) {
+      await unclaim(deps.db, orderId, DECLINING);
+      return "stripe_unavailable";
+    }
+    const stripe = deps.stripe;
+    const action = declineAction(await intentState(stripe, claimed.paymentIntentId));
     if (action === "wait") {
       await unclaim(deps.db, orderId, DECLINING);
       return "payment_processing";
     }
-    if (action === "refund") refund = await refundIntent(deps.stripe, claimed.paymentIntentId, orderId);
-    const ok = action === "none" || (action === "refund" ? Boolean(refund) : await voidIntent(deps.stripe, claimed.paymentIntentId, orderId));
+    if (action === "refund") refund = await refundIntent(stripe, claimed.paymentIntentId, orderId);
+    const ok = action === "none" || (action === "refund" ? Boolean(refund) : await voidIntent(stripe, claimed.paymentIntentId, orderId));
     if (!ok) {
       await unclaim(deps.db, orderId, DECLINING);
       return "stripe_error";
@@ -318,6 +376,7 @@ export async function declineOrder(deps: ApprovalDeps, orderId: string, opts: { 
     const order = await lockOrder(tx, orderId);
     if (!order || order.status !== DECLINING) return "duplicate";
     await releaseHeld(tx, orderId);
+    if (order.giftCardHoldRef) await releaseGiftCardHoldTx(tx, order.giftCardHoldRef);
     await tx.update(orders).set({ status: kind, decidedAt: now, decisionReason: opts.reason?.slice(0, 500) || null, updatedAt: now }).where(eq(orders.id, orderId));
     if (refund) {
       const pays = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.orderId, orderId), eq(payments.paymentStatus, "succeeded")));

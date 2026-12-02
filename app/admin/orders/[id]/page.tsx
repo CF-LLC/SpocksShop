@@ -49,6 +49,7 @@ export default async function AdminOrderPage({ params, searchParams }: { params:
             <address className="text-sm not-italic" data-testid="ship-to">{a.name}<br />{a.line1}{a.line2 ? <><br />{a.line2}</> : null}<br />{a.city}, {a.state} {a.postalCode}</address>
           ) : <p className="text-sm text-slate-600">No shipping address on file.</p>}
           <p className="text-xs text-slate-600">Buyer: {o.customerEmail ?? "—"} · Paid shipping: {formatCents(o.shippingCents)}</p>
+          {o.giftCardCents > 0 ? <p className="text-xs text-slate-600" data-testid="gift-card-tender">Gift card applied: {formatCents(o.giftCardCents)} (tender, not a price change).</p> : null}
         </section>
 
         <section className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50 p-4" data-testid="shipping-panel">

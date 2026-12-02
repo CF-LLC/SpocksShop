@@ -13,6 +13,7 @@ import { approvedCommunityListings } from "@/lib/shop/queries";
 import { plural } from "@/lib/utils";
 import { DesignOfTheDay } from "@/components/shop/design-of-the-day";
 import { HolidayGiftBanner } from "@/components/shop/holiday-gift-banner";
+import { GiftCardPromo } from "@/components/gift-card/promo";
 import { ClosetBundleBanner } from "@/components/shop/closet-bundle-banner";
 import { ClosetShippingNote } from "@/components/shop/closet-shipping-note";
 import { DropSignup } from "@/components/drop/signup-form";
@@ -41,6 +42,8 @@ export default async function HomePage() {
       <SpaceHero />
 
       <HolidayGiftBanner />
+
+      <GiftCardPromo />
 
       <ClosetBundleBanner className="" />
 

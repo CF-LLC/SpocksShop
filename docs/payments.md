@@ -38,6 +38,26 @@ Before turning it on: activate Stripe Tax, set the origin address (Bentonville, 
 5. `/checkout/cancel` expires the session right away so the item frees up; `/checkout/success` shows the order number.
 6. Safety net: pending orders older than 90 minutes are released on the next checkout.
 
+## Digital gift cards
+
+Shoppers buy a $10, $25, or $50 card at `/gift-cards` through the same Stripe Checkout (inline `price_data`, no Product or Price to create in the Dashboard). The code is created only in `POST /api/stripe/webhook` after `checkout.session.completed` (or `async_payment_succeeded`) with `payment_status=paid`. The success page does not issue a code. Webhook retries hit a unique `stripe_session_id` and resend the same code.
+
+Redeemed on Closet checkout and Daily Drop checkout as a one-time amount-off coupon. Not accepted on Amazon Picks (those are affiliate links) or on seller (community) carts, because a seller payout is tied to the Stripe charge. The balance lives in `gift_cards.balance_cents` plus `gift_card_ledger`, and a check constraint refuses a negative balance.
+
+Tax: gift card **sales** follow the existing `STRIPE_TAX_ENABLED` switch. Off: `automatic_tax` disabled, same as Closet. On: `automatic_tax` stays on and the line uses Stripe tax code `txcd_10502000` (Gift card), which is nontaxable at face value. Other products' tax codes are unchanged. Redemption is a tender against the pre-tax total. Stripe applies coupons before tax, so when tax is already on, sales tax is computed on the post-coupon amount. A card never skips Checkout while tax is on, so the tax Stripe calculates is still collected.
+
+Email uses the existing mailer (`MAIL_PROVIDER=resend`, `MAIL_FROM`, `RESEND_API_KEY`). If mail is still log-only, the webhook returns 500 and keeps the encrypted code so Stripe retries the same code once Resend is set. It does not mint a second card.
+
+### Production steps (do not run these until after backup, review, and merge)
+
+1. Backup the database.
+2. Set `GIFT_CARD_CODE_KEY` to `openssl rand -base64 32` in the server env. Do not commit it.
+3. Confirm `MAIL_PROVIDER=resend`, `MAIL_FROM`, and `RESEND_API_KEY` so the code actually leaves the server.
+4. `npm run db:migrate` (applies `drizzle/0027_gift_cards.sql`).
+5. No new Stripe Product, Price, or webhook event. The existing endpoint `https://spockshop.com/api/stripe/webhook` must already subscribe to `checkout.session.completed`, `checkout.session.expired`, `checkout.session.async_payment_succeeded`, and `checkout.session.async_payment_failed`. The Daily Drop endpoint should keep those session events too, so an abandoned merch checkout releases the gift card hold.
+6. Redeploy the app (`docker compose -p spockshop up -d app` after the env change). Leave `STRIPE_CHECKOUT_ENABLED` as it already is; gift cards use that same switch.
+7. Smoke-test in Stripe test mode before live: buy a card with `4242…`, confirm one email, redeem part of it, confirm the rest cannot be spent twice.
+
 ## Going live
 
 1. Put `STRIPE_SECRET_KEY` (live), `STRIPE_WEBHOOK_SECRET` (from the **live** endpoint below) and `APP_URL=https://spockshop.com` in `.env`, keep `STRIPE_CHECKOUT_ENABLED=false`, then `docker compose -p spockshop up -d app`.

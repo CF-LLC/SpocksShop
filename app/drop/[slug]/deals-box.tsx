@@ -23,11 +23,12 @@ export function DealsBox({ slug }: { slug: string }) {
   const [b, setB] = useState({ one: "M", two: "M" });
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [giftCardCode, setGiftCardCode] = useState("");
   async function go(key: string, items: { garment: string; size: string }[]) {
     setBusy(key); setErr(null);
     try {
       track("checkout_start");
-      const r = (await fetch("/api/drop/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: items.map((i) => ({ slug, ...i, qty: 1 })) }) }));
+      const r = (await fetch("/api/drop/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: items.map((i) => ({ slug, ...i, qty: 1 })), ...(giftCardCode.trim() ? { giftCardCode: giftCardCode.trim() } : {}) }) }));
       const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
       if (r.ok && j.url) { window.location.href = j.url; return; }
       setErr(j.error ?? "Something went wrong. Please try again.");
@@ -54,6 +55,9 @@ export function DealsBox({ slug }: { slug: string }) {
         <button className="dd-btn" disabled={!!busy} onClick={() => go("two", [{ garment: "tee", size: b.one }, { garment: "tee", size: b.two }])}>{busy === "two" ? "Opening secure checkout…" : `Get 2 tees · ${usd(TWO_TEE_PRICE)}`}</button>
       </div>
       <p className="dd-note">Deals apply automatically at checkout, also across designs (each hoodie pairs with a tee, extra tees pair up).</p>
+      <p className="dd-note dd-codeline">
+        <label>Gift card <input className="dd-input dd-input-sm" value={giftCardCode} onChange={(e) => setGiftCardCode(e.target.value.toUpperCase())} placeholder="SPK-…" maxLength={80} autoComplete="off" spellCheck={false} /></label>
+      </p>
       {err && <p className="dd-err" role="alert">{err}</p>}
     </div>
   );

@@ -1,6 +1,8 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import { addresses, customers, inventory, orderItems, orders, payments, products } from "@/lib/db/schema";
+import { captureGiftCardHoldTx, releaseGiftCardHoldTx } from "@/lib/gift-card/db";
+import { chargedAmountMatches } from "@/lib/gift-card/quote";
 import type { Database } from "./db";
 
 /** Orders still holding a reservation. */
@@ -47,13 +49,18 @@ export async function markPaid(database: Database, orderId: string, session: Str
 
     const customerId = await upsertCustomer(tx, session);
     const shippingAddressId = order.fulfillmentMethod === "ship" ? await saveAddress(tx, customerId, session) : null;
-    // With Stripe Tax on, amount_total = our total + tax; record the tax Stripe charged.
+    // With Stripe Tax on, amount_total = pre-tax total − gift card + the tax Stripe charged.
     const taxCents = session.total_details?.amount_tax ?? 0;
-    const amountMatches = session.amount_total == null || session.amount_total === order.totalCents + taxCents;
+    const amountMatches = chargedAmountMatches(order, session);
+    let giftOk = true;
+    if (order.giftCardHoldRef) {
+      const cap = await captureGiftCardHoldTx(tx, order.giftCardHoldRef);
+      if (cap === "void" || cap === "missing") giftOk = false;
+    }
     await tx
       .update(orders)
       .set({
-        status: amountMatches ? "paid" : "paid_review",
+        status: amountMatches && giftOk ? "paid" : "paid_review",
         ...(taxCents > 0 && amountMatches ? { taxCents, totalCents: order.totalCents + taxCents } : {}),
         customerId: customerId ?? order.customerId,
         shippingAddressId: shippingAddressId ?? order.shippingAddressId,
@@ -64,7 +71,52 @@ export async function markPaid(database: Database, orderId: string, session: Str
       .update(payments)
       .set({ paymentStatus: "succeeded", amountCents: session.amount_total ?? order.totalCents, updatedAt: new Date() })
       .where(and(eq(payments.orderId, order.id), eq(payments.providerPaymentId, session.id)));
-    return amountMatches ? "updated" : "needs_review";
+    return amountMatches && giftOk ? "updated" : "needs_review";
+  });
+}
+
+/**
+ * Gift card covered the whole pre-tax total and Stripe Tax is off, so there is no card charge.
+ * Sells the reserved stock in this transaction. Not used for the browser success page.
+ */
+export async function markPaidByGiftCard(database: Database, orderId: string): Promise<FulfillResult> {
+  return database.transaction(async (tx) => {
+    const order = await lockOrder(tx, orderId);
+    if (!order) return "not_found";
+    if (!(HOLDING as readonly string[]).includes(order.status)) return "duplicate";
+    if (!order.giftCardHoldRef || order.giftCardCents < order.totalCents) return "needs_review";
+    const cap = await captureGiftCardHoldTx(tx, order.giftCardHoldRef);
+    if (cap === "void" || cap === "missing") return "needs_review";
+    const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+    for (const it of items) {
+      if (!it.productId) continue;
+      await tx
+        .update(inventory)
+        .set({
+          quantityReserved: sql`greatest(${inventory.quantityReserved} - ${it.quantity}, 0)`,
+          quantityOnHand: sql`greatest(${inventory.quantityOnHand} - ${it.quantity}, 0)`,
+          quantitySold: sql`${inventory.quantitySold} + ${it.quantity}`,
+          updatedAt: new Date(),
+        })
+        .where(eq(inventory.productId, it.productId));
+    }
+    const ids = items.map((i) => i.productId).filter((v): v is string => Boolean(v));
+    if (ids.length) {
+      await tx
+        .update(products)
+        .set({ status: "sold", updatedAt: new Date() })
+        .where(and(inArray(products.id, ids), sql`exists (select 1 from inventory i where i.product_id = ${products.id} and i.quantity_on_hand = 0)`));
+    }
+    await tx.update(orders).set({ status: "paid", updatedAt: new Date() }).where(eq(orders.id, order.id));
+    await tx.insert(payments).values({
+      orderId: order.id,
+      paymentProvider: "gift_card",
+      paymentStatus: "succeeded",
+      providerPaymentId: `giftcard:${order.id}`,
+      amountCents: order.giftCardCents,
+      currency: "USD",
+    });
+    return "updated";
   });
 }
 
@@ -99,6 +151,7 @@ export async function releaseOrder(database: Database, orderId: string, reason: 
         .set({ quantityReserved: sql`greatest(${inventory.quantityReserved} - ${it.quantity}, 0)`, updatedAt: new Date() })
         .where(eq(inventory.productId, it.productId));
     }
+    if (order.giftCardHoldRef) await releaseGiftCardHoldTx(tx, order.giftCardHoldRef);
     await tx.update(orders).set({ status: "canceled", updatedAt: new Date() }).where(eq(orders.id, order.id));
     await tx.update(payments).set({ paymentStatus: reason, updatedAt: new Date() }).where(and(eq(payments.orderId, order.id), eq(payments.paymentStatus, "pending")));
     return "updated";
