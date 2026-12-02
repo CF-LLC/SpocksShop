@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import { inventory, orderItems, orders, payments, products, refunds } from "@/lib/db/schema";
 import { captureGiftCardHoldTx, releaseGiftCardHoldTx } from "@/lib/gift-card/db";
+import { orderReadyForGiftCardSale } from "@/lib/gift-card/cover";
 import { chargedAmountMatches } from "@/lib/gift-card/quote";
 import type { Database, Tx } from "@/lib/checkout/db";
 import { HOLDING, saveAddress, upsertCustomer } from "@/lib/checkout/fulfill";
@@ -127,6 +128,7 @@ export async function markAwaitingGiftCard(database: Database, orderId: string, 
     if (order.status === AWAITING) return "duplicate";
     if (!(HOLDING as readonly string[]).includes(order.status)) return "duplicate";
     if (!order.giftCardHoldRef || order.giftCardCents < order.totalCents) return "not_awaiting";
+    if (!orderReadyForGiftCardSale(order)) return "not_awaiting";
     const items = await tx.select({ productId: orderItems.productId }).from(orderItems).where(eq(orderItems.orderId, order.id));
     await hideHeld(tx, items.map((i) => i.productId).filter((v): v is string => Boolean(v)));
     await tx

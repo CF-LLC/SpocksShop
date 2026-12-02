@@ -2,13 +2,14 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import { addresses, customers, inventory, orderItems, orders, payments, products } from "@/lib/db/schema";
 import { captureGiftCardHoldTx, releaseGiftCardHoldTx } from "@/lib/gift-card/db";
+import { orderReadyForGiftCardSale } from "@/lib/gift-card/cover";
 import { chargedAmountMatches } from "@/lib/gift-card/quote";
 import type { Database } from "./db";
 
 /** Orders still holding a reservation. */
 export const HOLDING = ["pending", "processing"] as const;
 
-export type FulfillResult = "updated" | "duplicate" | "not_found" | "needs_review";
+export type FulfillResult = "updated" | "duplicate" | "not_found" | "needs_review" | "needs_address";
 
 async function lockOrder(tx: Parameters<Parameters<Database["transaction"]>[0]>[0], orderId: string) {
   const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
@@ -85,6 +86,8 @@ export async function markPaidByGiftCard(database: Database, orderId: string): P
     if (!order) return "not_found";
     if (!(HOLDING as readonly string[]).includes(order.status)) return "duplicate";
     if (!order.giftCardHoldRef || order.giftCardCents < order.totalCents) return "needs_review";
+    // Shipped Closet orders need a saved US address and email before the gift card can be captured.
+    if (!orderReadyForGiftCardSale(order)) return "needs_address";
     const cap = await captureGiftCardHoldTx(tx, order.giftCardHoldRef);
     if (cap === "void" || cap === "missing") return "needs_review";
     const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id));

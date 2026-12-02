@@ -1,16 +1,15 @@
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, notExists, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import { inventory, orderItems, orders, payments, photos, products, sellers, shippingRates } from "@/lib/db/schema";
 import { communitySellersEnabled } from "@/lib/features";
 import { mediaUrl } from "@/lib/media";
 import { quoteShipping } from "@/lib/commerce/shipping";
-import { buildSessionParams, CheckoutError, mergeLines, newOrderNumber, STALE_PENDING_MINUTES, taxSettings, type CheckoutInput, type PricedLine } from "./core";
+import { buildSessionParams, CheckoutError, mergeLines, newOrderNumber, SESSION_TTL_MINUTES, STALE_PENDING_MINUTES, taxSettings, type CheckoutInput, type PricedLine } from "./core";
 import type { Database } from "./db";
-import { markPaidByGiftCard, releaseOrder } from "./fulfill";
-import { needsApproval, mailOwnerNewOrder } from "@/lib/approval/core";
-import { markAwaitingGiftCard, orderSummary } from "@/lib/approval/service";
+import { releaseOrder } from "./fulfill";
+import { needsApproval } from "@/lib/approval/core";
 import { holdGiftCard } from "@/lib/gift-card/db";
-import { getMailer, ownerEmail, sendSafe } from "@/lib/mail";
+import { checkoutPathAfterHold } from "@/lib/gift-card/cover";
 import { cartSeller, sellerCanSell, transferGroupFor } from "@/lib/marketplace/core";
 
 type Env = Record<string, string | undefined>;
@@ -23,8 +22,25 @@ export async function releaseStalePending(database: Database, now = new Date()) 
     .from(orders)
     .where(and(eq(orders.status, "pending"), eq(orders.salesChannel, "website"), lt(orders.createdAt, cutoff)))
     .limit(50);
-  for (const o of stale) await releaseOrder(database, o.id, "expired");
-  return stale.length;
+  // Full gift-card covers never open Stripe, so they have no expiry webhook. Release them after the same 30 minutes.
+  const coverCutoff = new Date(now.getTime() - SESSION_TTL_MINUTES * 60_000);
+  const unaddressed = await database
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(
+      eq(orders.status, "pending"),
+      eq(orders.salesChannel, "website"),
+      isNotNull(orders.giftCardHoldRef),
+      isNull(orders.shippingAddressId),
+      gt(orders.giftCardCents, 0),
+      sql`${orders.giftCardCents} >= ${orders.totalCents}`,
+      lt(orders.createdAt, coverCutoff),
+      notExists(database.select({ id: payments.id }).from(payments).where(eq(payments.orderId, orders.id))),
+    ))
+    .limit(50);
+  const ids = new Set([...stale, ...unaddressed].map((o) => o.id));
+  for (const id of ids) await releaseOrder(database, id, "expired");
+  return ids.size;
 }
 
 /** Lock stock, price the cart from the database and create a pending order holding a reservation. */
@@ -120,24 +136,17 @@ export async function createCheckout(deps: { db: Database; stripe: Stripe; origi
       const held = await holdGiftCard(deps.db, { rawCode: code, orderCents: order.totalCents, reference: holdRef, taxEnabled: tax.enabled });
       if (!held.ok) throw new CheckoutError(held.error === "not_found" ? GIFT_INVALID : GIFT_EMPTY, 400);
       await deps.db.update(orders).set({ giftCardCents: held.appliedCents, giftCardHoldRef: holdRef, updatedAt: new Date() }).where(eq(orders.id, order.id));
-      if (held.coversAll) {
-        if (order.requiresApproval) {
-          const waiting = await markAwaitingGiftCard(deps.db, order.id);
-          if (waiting !== "updated" && waiting !== "duplicate") throw new CheckoutError("We couldn't apply that gift card. Nothing was charged.", 409);
-          const summary = await orderSummary(deps.db, order.id);
-          const owner = ownerEmail(deps.env);
-          if (summary && owner && waiting === "updated") await sendSafe(getMailer(deps.env), mailOwnerNewOrder(owner, summary, deps.origin));
-        } else {
-          const paid = await markPaidByGiftCard(deps.db, order.id);
-          if (paid !== "updated" && paid !== "duplicate") throw new CheckoutError("We couldn't apply that gift card. Nothing was charged.", 409);
-        }
-        return { url: `${deps.origin}/checkout/success?order=${encodeURIComponent(order.orderNumber)}`, orderNumber: order.orderNumber, sessionId: `giftcard:${order.id}` };
+      const path = checkoutPathAfterHold(held);
+      if (path.kind === "address") {
+        // Stock and the gift card stay held. The address step saves a US ship-to before any capture.
+        return { url: `${deps.origin}/checkout/address?order=${encodeURIComponent(order.orderNumber)}`, orderNumber: order.orderNumber, sessionId: `giftcard:${order.id}` };
       }
+      if (path.kind !== "stripe") throw new CheckoutError(GIFT_EMPTY, 400);
       const coupon = await deps.stripe.coupons.create(
-        { amount_off: held.appliedCents, currency: "usd", duration: "once", max_redemptions: 1, name: "SpockShop gift card", metadata: { hold_ref: holdRef } },
+        { amount_off: path.cents, currency: "usd", duration: "once", max_redemptions: 1, name: "SpockShop gift card", metadata: { hold_ref: holdRef } },
         { idempotencyKey: `gift-coupon-${holdRef}` },
       );
-      giftCard = { couponId: coupon.id, holdRef, cents: held.appliedCents };
+      giftCard = { couponId: coupon.id, holdRef, cents: path.cents };
     }
   } catch (error) {
     await releaseOrder(deps.db, order.id, "failed");

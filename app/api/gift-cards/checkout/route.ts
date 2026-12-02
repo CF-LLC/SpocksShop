@@ -5,6 +5,7 @@ import { giftCardPurchases } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { buildGiftCardSessionParams } from "@/lib/gift-card/session";
 import { isGiftCardAmount } from "@/lib/gift-card/quote";
+import { giftCardCodeKey } from "@/lib/gift-card/code";
 import { normalizeEmail } from "@/lib/drop/signup";
 import { isSameOrigin } from "@/lib/same-origin";
 import { publicUrl } from "@/lib/public-url";
@@ -30,6 +31,9 @@ export async function POST(request: Request) {
   if (!isSameOrigin(request)) return NextResponse.json({ error: "Bad origin." }, { status: 403 });
   const stripe = stripeSettings().checkoutEnabled ? getStripe() : null;
   if (!stripe) return NextResponse.json({ error: "Checkout is coming soon.", comingSoon: true }, { status: 503 });
+  if (!giftCardCodeKey(process.env)) {
+    return NextResponse.json({ error: "Gift cards aren't available right now. Nothing was charged." }, { status: 503 });
+  }
 
   const json = await request.json().catch(() => null);
   const parsed = bodySchema.safeParse(json);

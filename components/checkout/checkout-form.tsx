@@ -107,7 +107,7 @@ export function CheckoutForm({ checkoutEnabled, shippingRates }: { checkoutEnabl
             className="min-h-[44px] rounded-xl border border-[var(--line)] bg-[var(--space-1)] px-3 font-mono tracking-wide"
             aria-describedby="gift-card-hint"
           />
-          <span id="gift-card-hint" className="dim">Works on Closet Picks and merch. Not on Amazon Picks.</span>
+          <span id="gift-card-hint" className="dim">Works on Closet Picks and merch. Not on Amazon Picks. If it covers the order, we ask for your US shipping address next. A remaining balance is paid on Stripe.</span>
         </label>
         {checkoutEnabled ? (
           <>
