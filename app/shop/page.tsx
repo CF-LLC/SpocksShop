@@ -15,6 +15,7 @@ import { alternate, applyClosetQuery, closetHref, facets, FEATURE_EVERY, interle
 import { amazonFeatures, dropFeatures, type Feature } from "@/lib/shop/features";
 import type { Product } from "@/lib/types";
 import { ClosetBundleBanner } from "@/components/shop/closet-bundle-banner";
+import { GiftCardPromo } from "@/components/gift-card/promo";
 import { ClosetShippingNote } from "@/components/shop/closet-shipping-note";
 import { BuyDirectNote } from "@/components/shop/buy-direct-note";
 import { listActiveShippingRates } from "@/lib/commerce/shipping-rates";
@@ -66,6 +67,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Params 
         <h1 className="t-h1">{s.title}</h1>
         <p className="muted mt-2 max-w-2xl">{s.blurb}</p>
         <ClosetShippingNote rates={rates} />
+        <div className="my-5"><GiftCardPromo compact /></div>
         <ClosetBundleBanner />
         <BuyDirectNote />
         <p className="mt-3 text-sm">

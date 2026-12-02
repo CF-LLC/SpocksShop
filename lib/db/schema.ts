@@ -181,6 +181,10 @@ export const orders = pgTable("orders", {
   shippingCents: integer("shipping_cents").notNull().default(0),
   taxCents: integer("tax_cents").notNull().default(0),
   totalCents: integer("total_cents").notNull().default(0),
+  /** Pre-tax cents held on a digital gift card for this order. 0 when none was used. */
+  giftCardCents: integer("gift_card_cents").notNull().default(0),
+  /** Ledger reference for the gift card hold (`closet:<order id>` or `drop:<uuid>`). */
+  giftCardHoldRef: text("gift_card_hold_ref"),
   currency: text("currency").notNull().default("USD"),
   taxSnapshot: jsonb("tax_snapshot"),
   // Order approval (manual-capture) fields. See lib/approval.
@@ -522,6 +526,82 @@ export const sellerPayouts = pgTable("seller_payouts", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+export const giftCardPurchaseStatuses = ["pending", "issued", "expired", "failed"] as const;
+export type GiftCardPurchaseStatus = (typeof giftCardPurchaseStatuses)[number];
+
+/** A digital gift card checkout before payment. The code is created only after the webhook. */
+export const giftCardPurchases = pgTable(
+  "gift_card_purchases",
+  {
+    id: id(),
+    faceValueCents: integer("face_value_cents").notNull(),
+    buyerEmail: text("buyer_email").notNull(),
+    recipientEmail: text("recipient_email"),
+    recipientName: text("recipient_name"),
+    message: text("message"),
+    stripeSessionId: text("stripe_session_id").unique(),
+    status: text("status").$type<GiftCardPurchaseStatus>().notNull().default("pending"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("gift_card_purchases_face", sql`${t.faceValueCents} in (1000, 2500, 5000)`),
+    check("gift_card_purchases_status", sql`${t.status} in ('pending', 'issued', 'expired', 'failed')`),
+  ],
+);
+
+/**
+ * Issued gift card. The shopper-facing code is stored only as a hash, plus a short-lived
+ * ciphertext so a webhook retry can resend the same code. Balance cannot go negative.
+ */
+export const giftCards = pgTable(
+  "gift_cards",
+  {
+    id: id(),
+    codeHash: text("code_hash").notNull().unique(),
+    codeCiphertext: text("code_ciphertext"),
+    faceValueCents: integer("face_value_cents").notNull(),
+    balanceCents: integer("balance_cents").notNull(),
+    currency: text("currency").notNull().default("usd"),
+    buyerEmail: text("buyer_email").notNull(),
+    recipientEmail: text("recipient_email"),
+    recipientName: text("recipient_name"),
+    message: text("message"),
+    stripeSessionId: text("stripe_session_id").notNull().unique(),
+    status: text("status").notNull().default("active"),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("gift_cards_face", sql`${t.faceValueCents} in (1000, 2500, 5000)`),
+    check("gift_cards_balance_non_negative", sql`${t.balanceCents} >= 0`),
+    check("gift_cards_balance_lte_face", sql`${t.balanceCents} <= ${t.faceValueCents}`),
+    check("gift_cards_status", sql`${t.status} in ('active')`),
+  ],
+);
+
+/** Append-only balance movements. `reference` is unique so retries cannot double-credit or double-spend. */
+export const giftCardLedger = pgTable(
+  "gift_card_ledger",
+  {
+    id: id(),
+    giftCardId: uuid("gift_card_id")
+      .notNull()
+      .references(() => giftCards.id, { onDelete: "restrict" }),
+    deltaCents: integer("delta_cents").notNull(),
+    balanceAfterCents: integer("balance_after_cents").notNull(),
+    reason: text("reason").notNull(),
+    reference: text("reference").notNull().unique(),
+    state: text("state").notNull().default("settled"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("gift_card_ledger_delta_nonzero", sql`${t.deltaCents} <> 0`),
+    check("gift_card_ledger_balance_non_negative", sql`${t.balanceAfterCents} >= 0`),
+    check("gift_card_ledger_reason", sql`${t.reason} in ('issue', 'hold', 'release')`),
+    check("gift_card_ledger_state", sql`${t.state} in ('pending', 'settled', 'void')`),
+  ],
+);
 
 /** One Amazon pick per America/Chicago calendar day. Fixed once chosen (primary key on the date). */
 export const dailyAmazonPicks = pgTable("daily_amazon_picks", {

@@ -4,6 +4,9 @@ import { handleDropEvent } from "@/lib/drop/core";
 import { dropDeps } from "@/lib/drop/store";
 import { publicUrl } from "@/lib/public-url";
 import { getStripe, stripeSettings } from "@/lib/stripe";
+import { db } from "@/lib/db";
+import { drizzleGiftCardRepo } from "@/lib/gift-card/db";
+import { classifyGiftEvent, settleGiftCardHold } from "@/lib/gift-card/webhook";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,6 +32,7 @@ export async function POST(request: Request) {
   if (mode && event.livemode !== (mode === "live")) return NextResponse.json({ received: true, ignored: "mode_mismatch" });
   const artBase = process.env.DROP_ART_BASE_URL?.trim() || publicUrl(request, "/").origin;
   const result = await handleDropEvent(event, dropDeps, { artBase, autoConfirm: printfulAutoConfirm() });
+  if (classifyGiftEvent(event) === "hold") await settleGiftCardHold(drizzleGiftCardRepo(db), event);
   console.info("drop webhook", { id: event.id, type: event.type, result });
   return NextResponse.json({ received: true, result });
 }

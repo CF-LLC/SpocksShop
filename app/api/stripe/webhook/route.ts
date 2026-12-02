@@ -9,6 +9,8 @@ import { handleAiBillingEvent } from "@/lib/ai/billing";
 import { aiBillingOps } from "@/lib/ai/billing-db";
 import { sellerBillingEnabled } from "@/lib/ai/entitlement";
 import { onChargeEvent, recordSellerPayout } from "@/lib/marketplace/service";
+import { drizzleGiftCardRepo } from "@/lib/gift-card/db";
+import { classifyGiftEvent, handleGiftCardPurchase, settleGiftCardHold } from "@/lib/gift-card/webhook";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -50,6 +52,15 @@ export async function POST(request: Request) {
       console.info("stripe webhook charge", { type: event.type, id: event.id, result: charge.result });
       return NextResponse.json({ received: true });
     }
+    const giftKind = classifyGiftEvent(event);
+    const giftCards = drizzleGiftCardRepo(db);
+    if (giftKind === "purchase") {
+      const giftCard = await handleGiftCardPurchase(giftCards, getMailer(), event);
+      if (giftCard === "missing_key") throw new Error("GIFT_CARD_CODE_KEY is not set");
+      console.info("stripe webhook gift card", { type: event.type, id: event.id, result: giftCard });
+      return NextResponse.json({ received: true, giftCard });
+    }
+    if (giftKind === "hold") await settleGiftCardHold(giftCards, event);
     const outcome = await handleStripeEvent(event, {
       markPaid: async (id, session) => {
         const r = await markPaid(db, id, session);

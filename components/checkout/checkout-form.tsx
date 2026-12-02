@@ -14,6 +14,7 @@ export function CheckoutForm({ checkoutEnabled, shippingRates }: { checkoutEnabl
   const cart = useCart();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [giftCardCode, setGiftCardCode] = useState("");
 
   if (cart.lines.length === 0) {
     return (
@@ -36,7 +37,7 @@ export function CheckoutForm({ checkoutEnabled, shippingRates }: { checkoutEnabl
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ items: cart.lines, method: "ship" }),
+        body: JSON.stringify({ items: cart.lines, method: "ship", ...(giftCardCode.trim() ? { giftCardCode: giftCardCode.trim() } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
       if (res.ok && data.url) {
@@ -92,7 +93,22 @@ export function CheckoutForm({ checkoutEnabled, shippingRates }: { checkoutEnabl
           <div className="flex justify-between"><dt className="muted">Items</dt><dd>{formatCents(cart.subtotalCents)}</dd></div>
           <div className="flex justify-between"><dt className="muted">Shipping</dt><dd>Calculated next</dd></div>
           <div className="flex justify-between"><dt className="muted">Sales tax</dt><dd>Calculated next</dd></div>
+          <div className="flex justify-between"><dt className="muted">Gift card</dt><dd>{giftCardCode.trim() ? "Applied next" : "None"}</dd></div>
         </dl>
+        <label className="mt-4 grid gap-1 text-sm">
+          <span className="font-semibold">Gift card code <span className="muted font-normal">(optional)</span></span>
+          <input
+            value={giftCardCode}
+            onChange={(e) => setGiftCardCode(e.target.value.toUpperCase())}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={80}
+            placeholder="SPK-····"
+            className="min-h-[44px] rounded-xl border border-[var(--line)] bg-[var(--space-1)] px-3 font-mono tracking-wide"
+            aria-describedby="gift-card-hint"
+          />
+          <span id="gift-card-hint" className="dim">Works on Closet Picks and merch. Not on Amazon Picks. If it covers the order, we ask for your US shipping address next. A remaining balance is paid on Stripe.</span>
+        </label>
         {checkoutEnabled ? (
           <>
             <button type="button" onClick={pay} disabled={busy || unavailable.length > 0} className="btn btn-primary btn-block mt-5">

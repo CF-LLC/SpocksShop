@@ -4,6 +4,7 @@ import { BuyDirectNote } from "@/components/shop/buy-direct-note";
 import { ClosetBundleBanner } from "@/components/shop/closet-bundle-banner";
 import { AffiliateCard } from "@/components/shop/affiliate-card";
 import { ClosetShippingNote } from "@/components/shop/closet-shipping-note";
+import { GiftCardPromo } from "@/components/gift-card/promo";
 import { ProductCard } from "@/components/shop/product-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getClosetProducts } from "@/lib/catalog";
@@ -49,6 +50,7 @@ export default async function HolidayPage() {
           Under $10 Closet finds, white elephant ideas, and gifts for him and her, pulled from what is live now. Amazon prices and availability are on Amazon. Live long and prosper.
         </p>
         <ClosetShippingNote rates={rates} />
+        <div className="my-5"><GiftCardPromo compact /></div>
         <ClosetBundleBanner />
         <BuyDirectNote />
         {amazonAnywhere ? (

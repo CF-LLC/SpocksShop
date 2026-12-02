@@ -15,6 +15,7 @@ export function BuyBox({ slug, garments, adminPrices, garment: ctrl, onGarment }
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [code, setCode] = useState("");
+  const [giftCardCode, setGiftCardCode] = useState("");
   // Read after mount (localStorage isn't available during SSR).
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { try { setCode(localStorage.getItem(PROMO_STORAGE_KEY) ?? ""); } catch {} }, []);
@@ -24,7 +25,7 @@ export function BuyBox({ slug, garments, adminPrices, garment: ctrl, onGarment }
     setBusy(true); setErr(null);
     try {
       track("checkout_start");
-      const r = (await fetch("/api/drop/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: [{ slug, garment, size, qty: 1 }], ...(codeOn ? { code: code.trim() } : {}) }) }));
+      const r = (await fetch("/api/drop/checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: [{ slug, garment, size, qty: 1 }], ...(codeOn ? { code: code.trim() } : {}), ...(giftCardCode.trim() ? { giftCardCode: giftCardCode.trim() } : {}) }) }));
       const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
       if (r.ok && j.url) { window.location.href = j.url; return; }
       setErr(j.error ?? "Something went wrong. Please try again.");
@@ -44,6 +45,12 @@ export function BuyBox({ slug, garments, adminPrices, garment: ctrl, onGarment }
         <p className="dd-note dd-codeline" data-promo-field>
           <label>Code <input className="dd-input dd-input-sm" value={code} onChange={(e) => saveCode(e.target.value.toUpperCase())} placeholder="DROP10-…" maxLength={13} autoComplete="off" /></label>
           {code && !promoEligible(garment, size) ? " Not valid on stickers or 2XL." : code ? " 10% off applies at checkout." : " Have a first-order code? Enter it here."}
+        </p>
+      )}
+      {!adminPrices && (
+        <p className="dd-note dd-codeline">
+          <label>Gift card <input className="dd-input dd-input-sm" value={giftCardCode} onChange={(e) => setGiftCardCode(e.target.value.toUpperCase())} placeholder="SPK-…" maxLength={80} autoComplete="off" spellCheck={false} /></label>
+          {" "}Emailed SpockShop cards work here. Not on Amazon Picks.
         </p>
       )}
       {adminPrices && (adminPrices[`${garment}:${size}`] !== undefined
