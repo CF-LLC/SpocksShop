@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { pageSeo } from "@/lib/seo";
 import { BuyDirectNote } from "@/components/shop/buy-direct-note";
 import { ClosetBundleBanner } from "@/components/shop/closet-bundle-banner";
 import { AffiliateCard } from "@/components/shop/affiliate-card";
@@ -22,12 +23,11 @@ import type { Product } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Holiday gift guide",
-  description:
-    "Holiday gifts from Closet Picks and Amazon Picks: under $10, white elephant ideas, and gifts for him and her. As an Amazon Associate I earn from qualifying purchases. Live long and prosper.",
-  alternates: { canonical: HOLIDAY_PATH },
-};
+export const HOLIDAY_SHARE_TITLE = "Holiday gift guide";
+export const HOLIDAY_SHARE_DESCRIPTION =
+  "Holiday gifts from Closet Picks and Amazon Picks: under $10, white elephant ideas, and gifts for him and her. As an Amazon Associate I earn from qualifying purchases. Live long and prosper.";
+
+export const metadata: Metadata = pageSeo(HOLIDAY_PATH, HOLIDAY_SHARE_TITLE, HOLIDAY_SHARE_DESCRIPTION);
 
 const grid = "grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 xl:grid-cols-4";
 
