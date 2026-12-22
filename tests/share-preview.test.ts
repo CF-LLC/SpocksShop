@@ -45,6 +45,13 @@ describe("storefront share previews", () => {
     expect(src("lib/brand/share-card.tsx")).toContain("iconDataUri");
   });
 
+  it("keeps closet product pages on the product photo for Open Graph and Twitter", () => {
+    const product = src("app/shop/[slug]/page.tsx");
+    expect(product).toContain("openGraph:");
+    expect(product).toContain("twitter:");
+    expect(product).toContain("images: [image]");
+  });
+
   it("gives /holiday its own share title and description, distinct from the homepage", () => {
     const holiday = src("app/holiday/page.tsx");
     expect(holiday).toContain("pageSeo(HOLIDAY_PATH, HOLIDAY_SHARE_TITLE, HOLIDAY_SHARE_DESCRIPTION)");

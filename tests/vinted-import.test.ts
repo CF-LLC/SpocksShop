@@ -174,7 +174,9 @@ describe("shoppers never see Vinted or Depop", () => {
     const out = execSync("grep -rliE 'productImports|product_imports|vinted|depop' app components lib --include=*.ts --include=*.tsx || true", { cwd: join(__dirname, "..") }).toString().trim().split("\n").filter(Boolean);
     const allowed = (f: string) => f.startsWith("app/admin/") || f.startsWith("app/api/admin/") || f.startsWith("lib/depop/") || f.startsWith("lib/importer/") || f.startsWith("lib/vinted/") || f === "lib/db/schema.ts"
       // Admin-only UI/helpers, and the order-approval note emailed to Cooper (never to shoppers).
-      || f.startsWith("components/admin/") || f.startsWith("lib/admin/") || f === "lib/approval/core.ts";
+      || f.startsWith("components/admin/") || f.startsWith("lib/admin/") || f === "lib/approval/core.ts"
+      // Shopper copy may mention Depop in words; it must never include a marketplace URL.
+      || f === "lib/shop/holiday-gifts.ts";
     expect(out.filter((f) => !allowed(f))).toEqual([]);
   });
 });

@@ -28,7 +28,13 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   if (!product) return { title: "Item not found" };
   const seo = productSeo(product);
   const image = product.hasPhotos ? product.images[0]?.src : undefined;
-  return { title: seo.title, description: seo.description, alternates: { canonical: `/shop/${product.slug}` }, openGraph: { title: seo.title, description: seo.description, url: `/shop/${product.slug}`, ...(image ? { images: [image] } : {}) } };
+  return {
+    title: seo.title,
+    description: seo.description,
+    alternates: { canonical: `/shop/${product.slug}` },
+    openGraph: { title: seo.title, description: seo.description, url: `/shop/${product.slug}`, ...(image ? { images: [image] } : {}) },
+    twitter: { card: "summary_large_image", title: seo.title, description: seo.description, ...(image ? { images: [image] } : {}) },
+  };
 }
 
 async function activeRates() {
