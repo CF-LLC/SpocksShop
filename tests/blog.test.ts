@@ -127,6 +127,9 @@ describe("host rewrite", () => {
     expect(blogHostDecision("blog.spockshop.com", "/space-gifts", o)).toEqual({ type: "rewrite", path: "/blog/space-gifts" });
     expect(blogHostDecision("blog.spockshop.com", "/rss.xml", o)).toEqual({ type: "rewrite", path: "/blog/rss.xml" });
     expect(blogHostDecision("blog.spockshop.com", "/sitemap.xml", o)).toEqual({ type: "rewrite", path: "/blog/sitemap.xml" });
+    expect(blogHostDecision("blog.spockshop.com", "/opengraph-image", o)).toEqual({ type: "rewrite", path: "/blog/opengraph-image" });
+    expect(blogHostDecision("blog.spockshop.com", "/star-trek-merchandise/opengraph-image", o)).toEqual({ type: "rewrite", path: "/blog/star-trek-merchandise/opengraph-image" });
+    expect(blogHostDecision("blog.spockshop.com", "/twitter-image", o)).toEqual({ type: "rewrite", path: "/blog/twitter-image" });
   });
   it("redirects duplicate /blog paths and shop pages, passes assets", () => {
     expect(blogHostDecision("blog.spockshop.com", "/blog/x", o)).toEqual({ type: "redirect", url: "https://blog.spockshop.com/x" });

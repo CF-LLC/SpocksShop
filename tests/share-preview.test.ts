@@ -36,6 +36,23 @@ describe("storefront share previews", () => {
     expect(src("app/gift-cards/opengraph-image.tsx")).toContain('renderShareCard("gift-cards")');
   });
 
+  it("gives the blog index and posts generated preview images", () => {
+    const files = [
+      "app/blog/opengraph-image.tsx",
+      "app/blog/twitter-image.tsx",
+      "app/blog/[slug]/opengraph-image.tsx",
+      "app/blog/[slug]/twitter-image.tsx",
+    ];
+    for (const file of files) {
+      const body = src(file);
+      expect(body).toContain("renderShareCardCopy");
+      expect(body).toContain("SHARE_CARD_SIZE");
+    }
+    expect(src("app/blog/page.tsx")).toContain("blogIndexShareImageUrl");
+    expect(src("app/blog/[slug]/page.tsx")).toContain("blogPostShareImageUrl");
+    expect(src("app/blog/[slug]/page.tsx")).toContain("twitter:");
+  });
+
   it("uses distinct on-brand card copy and never mentions Depop or Vinted", () => {
     const titles = Object.values(SHARE_CARDS).map((c) => c.title);
     expect(new Set(titles).size).toBe(titles.length);

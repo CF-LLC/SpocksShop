@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { pageSeo } from "@/lib/seo";
 import { BuyDirectNote } from "@/components/shop/buy-direct-note";
 import { ClosetBundleBanner } from "@/components/shop/closet-bundle-banner";
@@ -19,6 +20,15 @@ import {
   type GiftSectionId,
 } from "@/lib/shop/holiday-gifts";
 import { BUNDLE_PATH, BUNDLE_WHITE_ELEPHANT_LINE } from "@/lib/shop/closet-bundle";
+import {
+  AFTER_CHRISTMAS_KICKER,
+  AFTER_CHRISTMAS_LEAD,
+  AFTER_CHRISTMAS_SHARE_DESCRIPTION,
+  AFTER_CHRISTMAS_SHARE_TITLE,
+  AFTER_CHRISTMAS_TITLE,
+  isAfterChristmas,
+} from "@/lib/shop/after-christmas";
+import { shopNow } from "@/lib/shop/now";
 import type { Product } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -27,12 +37,75 @@ export const HOLIDAY_SHARE_TITLE = "Holiday gift guide";
 export const HOLIDAY_SHARE_DESCRIPTION =
   "Holiday gifts from Closet Picks and Amazon Picks: under $10, white elephant ideas, and gifts for him and her. As an Amazon Associate I earn from qualifying purchases. Live long and prosper.";
 
-export const metadata: Metadata = pageSeo(HOLIDAY_PATH, HOLIDAY_SHARE_TITLE, HOLIDAY_SHARE_DESCRIPTION);
+export async function generateMetadata(): Promise<Metadata> {
+  await connection();
+  if (isAfterChristmas(shopNow())) {
+    return pageSeo(HOLIDAY_PATH, AFTER_CHRISTMAS_SHARE_TITLE, AFTER_CHRISTMAS_SHARE_DESCRIPTION);
+  }
+  return pageSeo(HOLIDAY_PATH, HOLIDAY_SHARE_TITLE, HOLIDAY_SHARE_DESCRIPTION);
+}
 
 const grid = "grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-5 xl:grid-cols-4";
 
 export default async function HolidayPage() {
+  await connection();
   const [products, picks, rates] = await Promise.all([getClosetProducts(), activeAffiliateItems(), listActiveShippingRates()]);
+  if (isAfterChristmas(shopNow())) {
+    return <AfterChristmasHoliday products={products} rates={rates} />;
+  }
+  return <ChristmasHoliday products={products} picks={picks} rates={rates} />;
+}
+
+function AfterChristmasHoliday({ products, rates }: { products: Product[]; rates: Awaited<ReturnType<typeof listActiveShippingRates>> }) {
+  return (
+    <div>
+      <header className="mb-8">
+        <p className="t-eyebrow mb-2">{AFTER_CHRISTMAS_KICKER}</p>
+        <h1 className="t-h1">{AFTER_CHRISTMAS_TITLE}</h1>
+        <p className="t-lead mt-3 max-w-2xl">{AFTER_CHRISTMAS_LEAD}</p>
+        <ClosetShippingNote rates={rates} />
+        <div className="my-5"><GiftCardPromo /></div>
+        <div className="mt-5 flex flex-wrap gap-3">
+          <Link href="/shop?tab=closet" className="btn btn-primary">Shop Closet Picks</Link>
+          <Link href="/drop" className="btn btn-outline">Shop merch</Link>
+          <Link href="/gift-cards" className="btn btn-outline">Buy a gift card</Link>
+        </div>
+      </header>
+
+      <section aria-labelledby="after-christmas-closet-title" className="mb-12">
+        <div className="mb-5">
+          <h2 id="after-christmas-closet-title" className="t-h2">Closet Picks</h2>
+          <p className="muted mt-1 text-sm">One-of-a-kind finds. Gift cards redeem here at checkout.</p>
+        </div>
+        {products.length ? (
+          <ul className={grid} data-testid="after-christmas-closet-grid">
+            {products.slice(0, 12).map((p, n) => (
+              <li key={p.id}><ProductCard product={p} priority={n < 2} /></li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState
+            icon="🧳"
+            title="The closet is being restocked"
+            body="New one-of-a-kind finds are photographed and listed here first. Merch and gift cards are still open."
+            actions={[{ href: "/drop", label: "Shop merch" }, { href: "/gift-cards", label: "Buy a gift card" }]}
+          />
+        )}
+        {products.length > 12 ? (
+          <p className="mt-5"><Link href="/shop?tab=closet" className="underline">See every Closet Pick</Link></p>
+        ) : null}
+      </section>
+    </div>
+  );
+}
+
+function ChristmasHoliday({
+  products, picks, rates,
+}: {
+  products: Product[];
+  picks: AffiliateItem[];
+  rates: Awaited<ReturnType<typeof listActiveShippingRates>>;
+}) {
   const sections = GIFT_GUIDE_SECTIONS.map((s) => ({
     ...s,
     closet: inGiftSection(products, s.id),

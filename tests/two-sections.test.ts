@@ -16,7 +16,7 @@ describe("two shop sections", () => {
   it("no longer has a community tab or nav link", () => {
     expect(parseTab("community")).toBe("all");
     expect(parseTab("closet")).toBe("closet");
-    expect(JSON.stringify([SHOP_TABS, mainNav(true)])).not.toMatch(/community|local/i);
+    expect(JSON.stringify([SHOP_TABS, mainNav(true, false, new Date("2026-12-25T18:00:00.000Z"))])).not.toMatch(/community|local/i);
   });
   it("keeps seller signup off by default", () => {
     expect(communitySellersEnabled({})).toBe(false);

@@ -49,9 +49,19 @@ const MUTED = "#b4bdd4";
 const DIM = "#8f9abb";
 const SPACE = "#04060d";
 
+function titleSize(title: string): number {
+  if (title.length > 78) return 40;
+  if (title.length > 52) return 50;
+  return 64;
+}
+
 /** 1200×630 Open Graph / Twitter card in the shop's deep-space look, using the brand salute mark. */
 export function renderShareCard(id: ShareCardId) {
-  const card = SHARE_CARDS[id];
+  return renderShareCardCopy(SHARE_CARDS[id]);
+}
+
+/** Same branded card with custom copy (blog posts, after-Christmas holiday). */
+export function renderShareCardCopy(card: ShareCardCopy) {
   return new ImageResponse(
     (
       <div
@@ -93,7 +103,7 @@ export function renderShareCard(id: ShareCardId) {
 
         <div style={{ display: "flex", flexDirection: "column", maxWidth: 980 }}>
           <div style={{ display: "flex", fontSize: 22, letterSpacing: 4, textTransform: "uppercase", color: GOLD }}>{card.kicker}</div>
-          <div style={{ display: "flex", marginTop: 14, fontSize: 64, fontWeight: 700, lineHeight: 1.05, letterSpacing: -1.4, color: GOLD_LIGHT }}>
+          <div style={{ display: "flex", marginTop: 14, fontSize: titleSize(card.title), fontWeight: 700, lineHeight: 1.05, letterSpacing: -1.4, color: GOLD_LIGHT }}>
             {card.title}
           </div>
           <div style={{ display: "flex", marginTop: 18, fontSize: 28, lineHeight: 1.35, color: MUTED }}>{card.subtitle}</div>

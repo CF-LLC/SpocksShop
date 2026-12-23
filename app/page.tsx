@@ -13,7 +13,11 @@ import { approvedCommunityListings } from "@/lib/shop/queries";
 import { plural } from "@/lib/utils";
 import { DesignOfTheDay } from "@/components/shop/design-of-the-day";
 import { HolidayGiftBanner } from "@/components/shop/holiday-gift-banner";
+import { AfterChristmasBanner } from "@/components/shop/after-christmas-banner";
 import { GiftCardPromo } from "@/components/gift-card/promo";
+import { isAfterChristmas } from "@/lib/shop/after-christmas";
+import { shopNow } from "@/lib/shop/now";
+import { connection } from "next/server";
 import { ClosetBundleBanner } from "@/components/shop/closet-bundle-banner";
 import { ClosetShippingNote } from "@/components/shop/closet-shipping-note";
 import { DropSignup } from "@/components/drop/signup-form";
@@ -22,9 +26,13 @@ import { listActiveShippingRates } from "@/lib/commerce/shipping-rates";
 import { pageSeo, SITE_DESCRIPTION } from "@/lib/seo";
 import type { Metadata } from "next";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = pageSeo("/", "Spock's Resale Shop", SITE_DESCRIPTION, { absolute: true });
 
 export default async function HomePage() {
+  await connection();
+  const afterChristmas = isAfterChristmas(shopNow());
   const [closet, community, preview, rates] = await Promise.all([getClosetProducts(), approvedCommunityListings(), canPreviewTomorrow(), listActiveShippingRates()]);
   const daily = await getDailyPickView({ includeTomorrow: preview, historyDays: 0 });
   // Seller-listed items (if any are approved) are part of Closet Picks.
@@ -41,7 +49,7 @@ export default async function HomePage() {
     <div className="space-y-16 md:space-y-24">
       <SpaceHero />
 
-      <HolidayGiftBanner />
+      {afterChristmas ? <AfterChristmasBanner /> : <HolidayGiftBanner />}
 
       <GiftCardPromo />
 
