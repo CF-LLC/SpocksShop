@@ -8,10 +8,11 @@ import { isActive, mainNav, SHOP_TABS } from "@/lib/nav";
 import { CartIcon, CloseIcon, HomeIcon, MenuIcon, ShopIcon } from "@/components/ui/icons";
 
 /** Thumb-reach navigation for phones: Home, Shop, Cart, Menu. Hidden from md up. */
-export function BottomNav({ sellersEnabled, isAdmin = false }: { sellersEnabled: boolean; isAdmin?: boolean }) {
+export function BottomNav({ sellersEnabled, isAdmin = false, afterChristmas = false }: { sellersEnabled: boolean; isAdmin?: boolean; afterChristmas?: boolean }) {
   const pathname = usePathname();
   const cart = useCart();
   const [menu, setMenu] = useState(false);
+  const now = afterChristmas ? new Date("2026-12-26T06:00:00.000Z") : new Date("2026-12-25T12:00:00.000Z");
 
   useEffect(() => {
     if (!menu) return;
@@ -40,7 +41,7 @@ export function BottomNav({ sellersEnabled, isAdmin = false }: { sellersEnabled:
               <button type="button" className="icon-btn" onClick={() => setMenu(false)} aria-label="Close menu"><CloseIcon className="h-6 w-6" /></button>
             </div>
             <ul className="grid gap-1" onClick={() => setMenu(false)}>
-              {mainNav(isAdmin, sellersEnabled).map((l) => (
+              {mainNav(isAdmin, sellersEnabled, now).map((l) => (
                 <li key={l.href}><Link href={l.href} className="flex min-h-[48px] items-center rounded-xl px-3 text-lg font-semibold hover:bg-[var(--space-3)]">{l.label}</Link></li>
               ))}
             </ul>

@@ -86,6 +86,7 @@ describe("holiday gift guide page wiring", () => {
     const page = readFileSync("app/holiday/page.tsx", "utf8");
     const banner = readFileSync("lib/shop/holiday-banner.ts", "utf8");
     expect(nav).toMatch(/href: "\/holiday"/);
+    expect(nav).toContain('label: "Holiday"');
     expect(banner).toContain('"/holiday"');
     expect(page).toContain("activeAffiliateItems");
     expect(page).toContain("AMAZON_ASSOCIATES_DISCLOSURE");

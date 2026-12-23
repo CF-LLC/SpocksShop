@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/ui/empty-state";
 import { blogCanonical } from "@/lib/blog/config";
+import { blogKindLabel } from "@/lib/blog/kind";
 import { blogPaths } from "@/lib/blog/links";
 import { publishedPage } from "@/lib/blog/repo";
+import { blogIndexShareImageUrl } from "@/lib/blog/share";
 import { AMAZON_ASSOCIATES_DISCLOSURE } from "@/lib/shop/sections";
 
 export const dynamic = "force-dynamic";
@@ -16,12 +18,13 @@ const DESCRIPTION = "Practical space-themed buying guides, how-tos and plain-Eng
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const page = Math.max(1, Number((await searchParams).page) || 1);
   const canonical = page > 1 ? `${blogCanonical()}?page=${page}` : blogCanonical();
+  const image = blogIndexShareImageUrl();
   return {
     title: { absolute: page > 1 ? `${TITLE} (page ${page})` : TITLE },
     description: DESCRIPTION,
     alternates: { canonical, types: { "application/rss+xml": `${blogCanonical()}rss.xml` } },
-    openGraph: { title: TITLE, description: DESCRIPTION, url: canonical, type: "website", siteName: "SpockShop Blog" },
-    twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
+    openGraph: { title: TITLE, description: DESCRIPTION, url: canonical, type: "website", siteName: "SpockShop Blog", images: [{ url: image, width: 1200, height: 630, alt: TITLE }] },
+    twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: [image] },
   };
 }
 
@@ -42,7 +45,7 @@ export default async function BlogIndex({ searchParams }: Props) {
         <ul className="grid gap-4 md:grid-cols-2" data-testid="blog-index">
           {rows.map((p) => (
             <li key={p.id} className="card relative p-5">
-              <p className="dim text-xs uppercase tracking-wide">{p.kind.replace("_", " ")} · <time dateTime={p.publishedAt?.toISOString()}>{fmt(p.publishedAt)}</time></p>
+              <p className="dim text-xs uppercase tracking-wide">{blogKindLabel(p.kind)} · <time dateTime={p.publishedAt?.toISOString()}>{fmt(p.publishedAt)}</time></p>
               <h2 className="mt-2 text-lg font-semibold leading-snug"><Link href={paths.post(p.slug)} className="stretched">{p.title}</Link></h2>
               <p className="muted mt-2 text-sm">{p.description}</p>
             </li>

@@ -2,15 +2,32 @@ import Link from "next/link";
 import { AMAZON_ASSOCIATES_DISCLOSURE } from "@/lib/shop/sections";
 import { LcarsBar } from "@/components/ui/lcars";
 import { CF_LLC_SITES } from "@/lib/seo";
+import { AFTER_CHRISTMAS_FOOTER_LABEL, isAfterChristmas } from "@/lib/shop/after-christmas";
+import { shopNow } from "@/lib/shop/now";
 
+function exploreLinks(afterChristmas: boolean): [string, string][] {
+  return [
+    ["/drop", "Merch"],
+    ["/gift-cards", "Gift cards"],
+    ["/gifts", "Funny Gifts"],
+    ["/holiday", afterChristmas ? AFTER_CHRISTMAS_FOOTER_LABEL : "Holiday Gifts"],
+    ["/shop?tab=amazon", "Amazon Picks"],
+    ["/shop?tab=closet", "Closet Picks"],
+    ["/guides", "Guides"],
+    ["https://blog.spockshop.com", "Blog"],
+    ["/about", "About"],
+    ["/contact", "Contact"],
+    ["/privacy", "Privacy"],
+  ];
+}
 
-const EXPLORE: [string, string][] = [["/drop", "Merch"], ["/gift-cards", "Gift cards"], ["/gifts", "Funny Gifts"], ["/holiday", "Holiday Gifts"], ["/shop?tab=amazon", "Amazon Picks"], ["/shop?tab=closet", "Closet Picks"], ["/guides", "Guides"], ["https://blog.spockshop.com", "Blog"], ["/about", "About"], ["/contact", "Contact"], ["/privacy", "Privacy"]];
-
-function footerExplore(sellersEnabled: boolean): [string, string][] {
-  return sellersEnabled ? [...EXPLORE, ["/sell", "Sell in Closet Picks"]] : EXPLORE;
+function footerExplore(sellersEnabled: boolean, afterChristmas: boolean): [string, string][] {
+  const links = exploreLinks(afterChristmas);
+  return sellersEnabled ? [...links, ["/sell", "Sell in Closet Picks"]] : links;
 }
 
 export function SiteFooter({ sellersEnabled = false }: { sellersEnabled?: boolean }) {
+  const afterChristmas = isAfterChristmas(shopNow());
   return (
     <footer className="mt-16 border-t border-[var(--line)] bg-[color-mix(in_srgb,var(--space-1)_85%,transparent)]">
       <div className="container-x py-10">
@@ -23,7 +40,7 @@ export function SiteFooter({ sellersEnabled = false }: { sellersEnabled?: boolea
           <nav aria-label="Footer">
             <p className="t-eyebrow mb-2">Explore</p>
             <ul className="grid gap-1 text-sm">
-              {footerExplore(sellersEnabled).map(([href, label]) => (
+              {footerExplore(sellersEnabled, afterChristmas).map(([href, label]) => (
                 <li key={href}><Link href={href} className="muted inline-flex min-h-[36px] items-center hover:text-[var(--text)]">{label}</Link></li>
               ))}
             </ul>

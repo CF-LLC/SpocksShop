@@ -5,9 +5,10 @@ import { isStaffSession } from "../lib/auth/session";
 
 describe("Admin nav link", () => {
   it("is hidden when signed out and shown (pointing to /admin) for a verified admin", () => {
-    expect(mainNav(false).some((l) => l.href === "/admin")).toBe(false);
-    expect(mainNav(false)).toEqual(PRIMARY_NAV);
-    const links = mainNav(true);
+    const beforeSwitch = new Date("2026-12-25T18:00:00.000Z");
+    expect(mainNav(false, false, beforeSwitch).some((l) => l.href === "/admin")).toBe(false);
+    expect(mainNav(false, false, beforeSwitch)).toEqual(PRIMARY_NAV);
+    const links = mainNav(true, false, new Date("2026-12-25T18:00:00.000Z"));
     expect(links.at(-1)).toEqual({ href: "/admin", label: "Admin" });
     expect(ADMIN_NAV.href).toBe("/admin");
   });
@@ -47,9 +48,10 @@ describe("hasAdminSession (server-side cookie check)", () => {
 
 describe("mainNav seller link", () => {
   it("adds Sell only when community sellers are enabled", () => {
-    expect(mainNav(false).some((l) => l.href === "/sell")).toBe(false);
-    expect(mainNav(false, true).some((l) => l.href === "/sell" && l.label === "Sell")).toBe(true);
-    const admin = mainNav(true, true);
+    const beforeSwitch = new Date("2026-12-25T18:00:00.000Z");
+    expect(mainNav(false, false, beforeSwitch).some((l) => l.href === "/sell")).toBe(false);
+    expect(mainNav(false, true, beforeSwitch).some((l) => l.href === "/sell" && l.label === "Sell")).toBe(true);
+    const admin = mainNav(true, true, beforeSwitch);
     expect(admin.findIndex((l) => l.href === "/sell")).toBeLessThan(admin.findIndex((l) => l.href === "/admin"));
   });
 });

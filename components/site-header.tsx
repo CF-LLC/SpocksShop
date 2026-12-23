@@ -17,15 +17,16 @@ export function Brand() {
   );
 }
 
-export function SiteHeader({ isAdmin = false, sellersEnabled = false }: { isAdmin?: boolean; sellersEnabled?: boolean }) {
+export function SiteHeader({ isAdmin = false, sellersEnabled = false, afterChristmas = false }: { isAdmin?: boolean; sellersEnabled?: boolean; afterChristmas?: boolean }) {
   const pathname = usePathname();
   const cart = useCart();
+  const now = afterChristmas ? new Date("2026-12-26T06:00:00.000Z") : new Date("2026-12-25T12:00:00.000Z");
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[color-mix(in_srgb,var(--space-0)_88%,transparent)] backdrop-blur">
       <div className="container-x flex h-16 items-center justify-between gap-4">
         <Brand />
         <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
-          {mainNav(isAdmin, sellersEnabled).map((l) => (
+          {mainNav(isAdmin, sellersEnabled, now).map((l) => (
             <Link
               key={l.href}
               href={l.href}
