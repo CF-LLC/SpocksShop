@@ -17,6 +17,7 @@ import { stripeSettings } from "@/lib/stripe";
 import { PairsWell } from "@/components/shop/pairs-well";
 import { closetPairing } from "@/lib/shop/pairings";
 import { productSeo } from "@/lib/shop/seo";
+import { closetProductJsonLd } from "@/lib/shop/product-jsonld";
 import { BUNDLE_PATH, closetBundleSizeFromSlug } from "@/lib/shop/closet-bundle";
 
 type Params = { params: Promise<{ slug: string }> };
@@ -64,23 +65,7 @@ export default async function ProductPage({ params }: Params) {
       : undefined;
   const fromRate = rates[0]?.amountCents;
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: productSeo(product).name,
-    url: `https://spockshop.com/shop/${product.slug}`,
-    description: product.description,
-    sku: product.sku,
-    ...(product.hasPhotos ? { image: product.images.map((i) => i.src) } : {}),
-    ...(product.brand ? { brand: { "@type": "Brand", name: product.brand } } : {}),
-    offers: {
-      "@type": "Offer",
-      priceCurrency: "USD",
-      price: (product.priceCents / 100).toFixed(2),
-      availability: sold ? "https://schema.org/SoldOut" : "https://schema.org/InStock",
-      itemCondition: product.condition === "New" ? "https://schema.org/NewCondition" : "https://schema.org/UsedCondition",
-    },
-  };
+  const jsonLd = closetProductJsonLd(product, rates);
 
   return (
     <article className="pb-24 md:pb-0">

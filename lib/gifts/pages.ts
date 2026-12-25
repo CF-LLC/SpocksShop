@@ -18,6 +18,16 @@ export type GiftPage = {
 
 export const GIFT_PAGES: GiftPage[] = [
   {
+    slug: "valentines-and-galentines-gifts",
+    title: "Valentine's & Galentine's Gifts: Funny Tees, Hoodies & Mugs",
+    h1: "Valentine's and Galentine's gifts",
+    description: "Funny Valentine's and Galentine's gifts: sarcastic printed-to-order tees, hoodies and mugs. Order early for February 14. Tees from $28.",
+    intro: "Skip the grocery-store roses. These original illustrated designs are for the partner who laughs at a bad date and the friends who show up with snacks on February 14. Every piece is printed to order, so order early if you want it in hand for Valentine's or Galentine's Day.",
+    tips: ["Printed to order: allow about 2–7 business days to print, then shipping. Order well before February 14.", "Galentine's group? Two tees are $52, one for you and one for the friend who always texts back.", "Not sure of a size? A mug or dad hat skips the guesswork. Some titles include a starred-out swear word."],
+    designs: ["ghosted-by-a-ghost", "nice-melons", "nice-pickle", "love-my-rooster", "id-hit-that", "pour-decisions", "overshares-after-2-drinks", "day-drinking", "adulting-1-star", "hot-mess-facts"],
+    show: "tee",
+  },
+  {
     slug: "funny-gifts-for-him",
     title: "Funny Gifts for Him: Adult Humor Tees, Hoodies & Mugs",
     h1: "Funny gifts for him",

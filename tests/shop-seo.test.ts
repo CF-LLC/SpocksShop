@@ -17,4 +17,14 @@ describe("closet product SEO", () => {
     expect(productSeo({ ...base, description: "Size: XL / US 16-18" }).description).toContain("Size: XL / US 16-18. Closet Picks")
     expect(productSeo({ ...base, available: 0 } as never).description).toContain("Sold");
   });
+  it("omits by Other and other generic brands from titles and descriptions", () => {
+    const base = { title: "olive bomber jacket", description: "Warm.", brand: "Other", condition: "Good", priceCents: 1200, categoryName: "Clothing", status: "listed", available: 1 } as const;
+    for (const brand of ["Other", "other", "OTHER", " Unknown ", "", "N/A"]) {
+      const s = productSeo({ ...base, brand } as never);
+      expect(s.title).toBe("Olive Bomber Jacket (Good)");
+      expect(s.title.toLowerCase()).not.toContain("by other");
+      expect(s.description.toLowerCase()).not.toMatch(/\bby other\b/);
+    }
+    expect(productSeo({ ...base, brand: "Nike" } as never).title).toBe("Olive Bomber Jacket by Nike (Good)");
+  });
 });

@@ -4,7 +4,7 @@ import { GIFT_PAGES } from "@/lib/gifts/pages";
 import { BASE, breadcrumbLd, ldScript } from "@/lib/gifts/jsonld";
 
 export const revalidate = 3600;
-const description = "Funny gift ideas for adults: original illustrated tees, hoodies, mugs, stickers and dad hats for him, her, coworkers, white elephant swaps and more.";
+const description = "Funny gift ideas for adults: original illustrated tees, hoodies, mugs, stickers and dad hats for Valentine's, Galentine's, him, her, coworkers and more.";
 export const metadata: Metadata = { title: "Funny Gift Ideas for Adults", description, alternates: { canonical: `${BASE}/gifts` }, openGraph: { title: "Funny Gift Ideas for Adults", description, url: `${BASE}/gifts` }, robots: { index: true, follow: true } };
 
 export default function GiftsIndex() {

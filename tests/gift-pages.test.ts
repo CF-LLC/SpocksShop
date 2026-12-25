@@ -28,6 +28,18 @@ describe("gift landing pages", () => {
     const all = JSON.stringify(GIFT_PAGES).toLowerCase();
     for (const bad of ["depop", "rating", "review", "best-selling", "bestseller", "star trek", "street"]) expect(all).not.toContain(bad);
   });
+  it("includes a Valentine's and Galentine's guide with real sarcastic designs and print-to-order timing", () => {
+    const page = GIFT_PAGES.find((p) => p.slug === "valentines-and-galentines-gifts");
+    expect(page).toBeTruthy();
+    expect(GIFT_PAGES[0]?.slug).toBe("valentines-and-galentines-gifts");
+    expect(page!.designs).toEqual(expect.arrayContaining(["ghosted-by-a-ghost", "nice-melons"]));
+    const copy = `${page!.intro} ${page!.tips.join(" ")} ${page!.description}`.toLowerCase();
+    expect(copy).toMatch(/printed to order/);
+    expect(copy).toMatch(/february 14|valentine/);
+    expect(copy).toMatch(/galentine/);
+    const slugs = designsFor(page!.designs, {}, page!.show).map((d) => d.slug);
+    expect(slugs).toEqual(expect.arrayContaining(["ghosted-by-a-ghost", "nice-melons"]));
+  });
   it("JSON-LD: products with real price range, no ratings, script-safe", () => {
     const ld = ldScript([itemListLd("x", designsFor("all", {}))]);
     expect(ld).not.toMatch(/aggregateRating|"review"|"Review"/);

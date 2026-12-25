@@ -16,11 +16,22 @@ export function cleanTitle(raw: string): string {
 
 const money = (c: number) => `$${(c / 100).toFixed(2).replace(/\.00$/, "")}`;
 
+/** Placeholder marketplace brands that should not appear as "by Other" in titles. */
+const GENERIC_BRANDS = new Set(["other", "unknown", "n/a", "na", "none", "unbranded", "generic", "no brand", "not specified"]);
+
+/** Brand label for titles and descriptions. Empty or generic values (including "Other") are omitted. */
+export function seoBrand(brand: string | null | undefined, name: string): string {
+  const value = (brand ?? "").trim();
+  if (!value || GENERIC_BRANDS.has(value.toLowerCase())) return "";
+  if (name.toLowerCase().includes(value.toLowerCase())) return "";
+  return value;
+}
+
 /** Unique, honest title + description from the item's own fields only. */
 export function productSeo(p: Pick<Product, "title" | "description" | "brand" | "condition" | "priceCents" | "categoryName" | "status" | "available">) {
   const name = cleanTitle(p.title);
   const sold = p.status === "sold" || p.available === 0;
-  const brand = p.brand && !name.toLowerCase().includes(p.brand.toLowerCase()) ? p.brand : "";
+  const brand = seoBrand(p.brand, name);
   const title = `${name}${brand ? ` by ${brand}` : ""}${p.condition ? ` (${p.condition})` : ""}`.slice(0, 70);
   const firstLine = p.description.split(/\n+/).map((s) => s.trim()).find(Boolean) ?? "";
   const lead = firstLine && !/[.!?]$/.test(firstLine) ? `${firstLine}.` : firstLine;
