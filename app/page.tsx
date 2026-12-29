@@ -14,6 +14,7 @@ import { plural } from "@/lib/utils";
 import { DesignOfTheDay } from "@/components/shop/design-of-the-day";
 import { HolidayGiftBanner } from "@/components/shop/holiday-gift-banner";
 import { AfterChristmasBanner } from "@/components/shop/after-christmas-banner";
+import { ValentinesBanner, ValentinesCard, isValentinesSeason } from "@/components/shop/valentines";
 import { GiftCardPromo } from "@/components/gift-card/promo";
 import { isAfterChristmas } from "@/lib/shop/after-christmas";
 import { shopNow } from "@/lib/shop/now";
@@ -32,7 +33,9 @@ export const metadata: Metadata = pageSeo("/", "Spock's Resale Shop", SITE_DESCR
 
 export default async function HomePage() {
   await connection();
-  const afterChristmas = isAfterChristmas(shopNow());
+  const now = shopNow();
+  const afterChristmas = isAfterChristmas(now);
+  const valentines = isValentinesSeason(now);
   const [closet, community, preview, rates] = await Promise.all([getClosetProducts(), approvedCommunityListings(), canPreviewTomorrow(), listActiveShippingRates()]);
   const daily = await getDailyPickView({ includeTomorrow: preview, historyDays: 0 });
   // Seller-listed items (if any are approved) are part of Closet Picks.
@@ -49,7 +52,7 @@ export default async function HomePage() {
     <div className="space-y-16 md:space-y-24">
       <SpaceHero />
 
-      {afterChristmas ? <AfterChristmasBanner /> : <HolidayGiftBanner />}
+      {valentines ? <ValentinesBanner /> : afterChristmas ? <AfterChristmasBanner /> : <HolidayGiftBanner />}
 
       <GiftCardPromo />
 
@@ -90,6 +93,7 @@ export default async function HomePage() {
         )}
       </section>
 
+      {valentines ? <ValentinesCard /> : null}
       {dotd ? <DesignOfTheDay design={dotd} /> : null}
       {dotd ? <DropSignup source="home" /> : null}
 
