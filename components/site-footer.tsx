@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { CopyrightYear } from "@/components/copyright-year";
 import { AMAZON_ASSOCIATES_DISCLOSURE } from "@/lib/shop/sections";
 import { LcarsBar } from "@/components/ui/lcars";
 import { CF_LLC_SITES } from "@/lib/seo";
-import { AFTER_CHRISTMAS_FOOTER_LABEL, isAfterChristmas } from "@/lib/shop/after-christmas";
+import { isAfterChristmas } from "@/lib/shop/after-christmas";
 import { shopNow } from "@/lib/shop/now";
 
 function exploreLinks(afterChristmas: boolean): [string, string][] {
@@ -10,7 +11,7 @@ function exploreLinks(afterChristmas: boolean): [string, string][] {
     ["/drop", "Merch"],
     ["/gift-cards", "Gift cards"],
     ["/gifts", "Funny Gifts"],
-    ["/holiday", afterChristmas ? AFTER_CHRISTMAS_FOOTER_LABEL : "Holiday Gifts"],
+    afterChristmas ? ["/gifts/valentines-and-galentines-gifts", "Valentine's & Galentine's gifts"] : ["/holiday", "Holiday Gifts"],
     ["/shop?tab=amazon", "Amazon Picks"],
     ["/shop?tab=closet", "Closet Picks"],
     ["/guides", "Guides"],
@@ -58,7 +59,7 @@ export function SiteFooter({ sellersEnabled = false }: { sellersEnabled?: boolea
             ))}
           </ul>
         </nav>
-        <p className="dim mt-8 text-xs">© {new Date().getFullYear()} Spock&apos;s Resale Shop</p>
+        <p className="dim mt-8 text-xs">© <CopyrightYear /> Spock&apos;s Resale Shop</p>
       </div>
     </footer>
   );
