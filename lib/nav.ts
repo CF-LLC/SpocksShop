@@ -1,4 +1,4 @@
-import { AFTER_CHRISTMAS_NAV_LABEL, isAfterChristmas } from "@/lib/shop/after-christmas";
+import { isAfterChristmas } from "@/lib/shop/after-christmas";
 import { shopNow } from "@/lib/shop/now";
 
 export const PRIMARY_NAV = [
@@ -30,7 +30,7 @@ export const ADMIN_NAV = { href: "/admin", label: "Admin" } as const;
 /** Main menu links; "Admin" is appended only when the server verified an admin session. */
 export function mainNav(isAdmin: boolean, sellersEnabled = false, now: Date = shopNow()): readonly { href: string; label: string }[] {
   const links: { href: string; label: string }[] = PRIMARY_NAV.map((item) =>
-    item.href === "/holiday" && isAfterChristmas(now) ? { href: item.href, label: AFTER_CHRISTMAS_NAV_LABEL } : { ...item },
+    item.href === "/holiday" && isAfterChristmas(now) ? { href: "/gifts/valentines-and-galentines-gifts", label: "Valentine's gifts" } : { ...item },
   );
   if (sellersEnabled) links.push({ href: "/sell", label: "Sell" });
   if (isAdmin) links.push(ADMIN_NAV);

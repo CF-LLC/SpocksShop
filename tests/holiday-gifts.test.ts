@@ -40,7 +40,7 @@ describe("buy-direct copy", () => {
 });
 
 describe("holiday page is linked and listed", () => {
-  it("is in the sitemap, footer, and shop page", () => {
+  it("is in the sitemap, with seasonal navigation linking to Valentine's gifts", () => {
     expect(HOLIDAY_PATH).toBe("/holiday");
     const sitemap = readFileSync("app/sitemap.ts", "utf8");
     const footer = readFileSync("components/site-footer.tsx", "utf8");
@@ -48,7 +48,9 @@ describe("holiday page is linked and listed", () => {
     const product = readFileSync("app/shop/[slug]/page.tsx", "utf8");
     expect(sitemap).toContain('"/holiday"');
     expect(footer).toContain('"/holiday"');
-    expect(shop).toContain(HOLIDAY_PATH);
+    expect(footer).toContain('"/gifts/valentines-and-galentines-gifts"');
+    expect(shop).toContain('"/gifts/valentines-and-galentines-gifts"');
+    expect(shop).not.toContain(HOLIDAY_PATH);
     expect(shop).toContain("BuyDirectNote");
     expect(product).toContain("BuyDirectNote");
   });

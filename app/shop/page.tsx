@@ -71,7 +71,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Params 
         <ClosetBundleBanner />
         <BuyDirectNote />
         <p className="mt-3 text-sm">
-          <Link href="/holiday" className="underline">Holiday gifts under $10 and $20</Link>
+          <Link href="/gifts/valentines-and-galentines-gifts" className="underline">Valentine&apos;s &amp; Galentine&apos;s gifts</Link>
         </p>
       </header>
 

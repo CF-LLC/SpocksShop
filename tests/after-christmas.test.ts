@@ -37,11 +37,12 @@ describe("after-Christmas date switch", () => {
     expect(isAfterChristmas(new Date("2026-12-27T12:00:00.000Z"))).toBe(true);
   });
 
-  it("changes the Holiday nav label only after the switch", () => {
+  it("switches the Holiday nav link to Valentine's gifts only after the switch", () => {
     const before = mainNav(false, false, new Date("2026-12-25T18:00:00.000Z"));
     const after = mainNav(false, false, new Date("2026-12-26T06:00:00.000Z"));
     expect(before.find((l) => l.href === "/holiday")?.label).toBe("Holiday");
-    expect(after.find((l) => l.href === "/holiday")?.label).toBe("Gift finds");
+    expect(after.find((l) => l.href === "/gifts/valentines-and-galentines-gifts")?.label).toBe("Valentine's gifts");
+    expect(after.some((l) => l.href === "/holiday")).toBe(false);
   });
 
   it("wires the homepage, holiday page, and layout to the request-time clock", () => {
