@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 // Use the business's time zone so the server and browser switch years together.
 function currentYear(): string {
@@ -10,21 +10,32 @@ function currentYear(): string {
   }).format(new Date());
 }
 
-function subscribe(onChange: () => void) {
-  // Refresh cached pages and pages left open across New Year's.
-  const timer = window.setInterval(onChange, 60_000);
-  window.addEventListener("focus", onChange);
-  window.addEventListener("pageshow", onChange);
-  document.addEventListener("visibilitychange", onChange);
-  return () => {
-    window.clearInterval(timer);
-    window.removeEventListener("focus", onChange);
-    window.removeEventListener("pageshow", onChange);
-    document.removeEventListener("visibilitychange", onChange);
-  };
-}
-
 export function CopyrightYear() {
-  const year = useSyncExternalStore(subscribe, currentYear, currentYear);
-  return <span suppressHydrationWarning>{year}</span>;
+  const ref = useRef<HTMLSpanElement>(null);
+  // Keep React's initial text stable; synchronize the DOM after hydration,
+  // including when cached HTML was generated in an earlier year.
+  const [initialYear] = useState(currentYear);
+
+  useLayoutEffect(() => {
+    const update = () => {
+      const year = currentYear();
+      if (ref.current && ref.current.textContent !== year) {
+        ref.current.textContent = year;
+      }
+    };
+    update();
+    // Refresh pages left open across New Year's.
+    const timer = window.setInterval(update, 60_000);
+    window.addEventListener("focus", update);
+    window.addEventListener("pageshow", update);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", update);
+      window.removeEventListener("pageshow", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+
+  return <span ref={ref} suppressHydrationWarning>{initialYear}</span>;
 }
