@@ -41,7 +41,7 @@ describe("after-Christmas date switch", () => {
     const before = mainNav(false, false, new Date("2026-12-25T18:00:00.000Z"));
     const after = mainNav(false, false, new Date("2026-12-26T06:00:00.000Z"));
     expect(before.find((l) => l.href === "/holiday")?.label).toBe("Holiday");
-    expect(after.find((l) => l.href === "/gifts/valentines-and-galentines-gifts")?.label).toBe("Valentine's gifts");
+    expect(after.find((l) => l.href === "/gifts/valentines-and-galentines-gifts")?.label).toBe("Valentine's");
     expect(after.some((l) => l.href === "/holiday")).toBe(false);
   });
 
